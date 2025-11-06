@@ -1,0 +1,13 @@
+name: cartoiseaux
+title: cartoiseaux
+username: thierryzorn
+account: thierryzorn
+server: shinyapps.io
+hostUrl: https://api.shinyapps.io/v1
+appId: 15971774
+bundleId: 11135025
+url: https://thierryzorn.shinyapps.io/cartoiseaux/
+version: 1
+asMultiple: FALSE
+asStatic: FALSE
+ignoredFiles: app0.R|liste_images.R
