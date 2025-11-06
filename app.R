@@ -14,7 +14,6 @@ library(ggrepel)
 # source(file = "liste_images.R")
 
 oiseaux <- readRDS(here("data/oiseaux.rds")) %>%
-  # select(-c(etiquette,  obsid, idsinpocctax))  %>%
   filter(!str_detect(famille, "Columbidae"))
 
 
@@ -108,7 +107,8 @@ h4("  -  GBIF (internationale)"),
 h4("Cette application a été réalisée pour le Concours de Visualisation de Données 2025 de Data Grand Est"),
 br(),
 h5("Le code source en R Shiny peut être téléchargé à la  page :"),
-h5("https://e.pcloud.link/publink/show?code=kZ8kPIZGqFmaFMbEM7XDOxz9uH7u8s6b2ok"),
+h5("https://github.com/thierryzorn/cartoiseaux.git"),
+# h5("https://e.pcloud.link/publink/show?code=kZ8kPIZGqFmaFMbEM7XDOxz9uH7u8s6b2ok"),
 br(),
 h5("Auteur : Thierry ZORN, novembre 2025")
         ) # mainPanel
