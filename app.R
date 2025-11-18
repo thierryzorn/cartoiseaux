@@ -11,20 +11,22 @@ library(leaflet)
 library(here)
 library(ggrepel)
 
-# source(file = "liste_images.R")
+
 
 oiseaux <- readRDS(here("data/oiseaux.rds")) %>%
   filter(!str_detect(famille, "Columbidae"))
 
-
+# on conserve une localisation par commune, lorsqu'il y a plusieurs points de comptage
 df_com <- oiseaux %>%
   group_by(codedep, codeinsee,commune) %>%
   summarise(longitude = mean(longitude),
             latitude = mean(latitude), .groups = "drop")
 
+# On convertit les données de la commune en objet cartographique (objet sf)
 c_com <- df_com %>%
   st_as_sf(coords = c("longitude", "latitude"), crs = 4326)
 
+# données du départementt
 df_dep <- COGiter::departements %>%
   filter(REG == "44") %>%
   select(codedep = DEP, nomdep = NOM_DEP) %>%
@@ -44,21 +46,18 @@ df_especes <- oiseaux %>%
   summarise(nb = n(), .by = c(nomvern, cdnom)) %>%
   arrange(nomvern)
 
-# l_especes0 <- df_especes$cdnom
-# names(l_especes0) <- df_especes$nomvern
-
 l_especes <- c(99999, df_especes$cdnom)
-names(l_especes) <- c("Toutes espèces",df_especes$nomvern)
-
+names(l_especes) <- c("Toutes espèces",
+                      df_especes$nomvern)
+# localisation du fichier image
 nfimg <- 'www/zoiseaux.png'
 
-# message("Fichier existe ? ",file.exists(nfimg))
 
-# Define UI for application ----
+# Le UI met en place la constitution de l'interface pour l'utilisateur : localisation des "inputs" et des éléments à afficher (les outputs)
+#
+# UI = interface utilisateur ----
 ui <- fluidPage(
 
-    # Application title
-    # titlePanel("Promenade ornithologique en Grand Est"),
 
      h1("Promenade ornithologique en Grand Est",
         style = " background-color:Coral; padding:20px;"),
@@ -69,14 +68,21 @@ ui <- fluidPage(
     sidebarLayout(
         sidebarPanel(
       h3("Choisissez l'espèce, et le département ici"),
+      # selectInput : choix de l'espèce qui sera envoyé
+      # vers la partie "server" qui traite les données.
+      # l'identifiant s'appelle "choix_esp",
+      # qui sera récupéré dans 'server'
+      # en tant que input$choix_esp
           selectInput("choix_esp",
                     label = "Choix de l'espèce",
                     choices = l_especes
                     ),
+      # selectInput : choix du département
           selectInput("choix_dep",
                       label = "Choix du département",
                       choices = l_dep
           ),
+      # 3e selectInput
           sliderInput("nbcom",
                       "Nombre de communes à représenter :",
                       min = 1,
@@ -84,6 +90,8 @@ ui <- fluidPage(
                       value = 3),
       br(),
       br(),
+      # tags$img(src=here("www/zoiseaux.png"), width="150px",style="display: block; margin-left: auto; margin-right: auto;"),
+      # visualisation du dessin
           imageOutput("image") ,
           h5("Merci à Augustin pour sa vision de l'ornithologue du Grand Est"),
 
@@ -91,10 +99,8 @@ ui <- fluidPage(
         # Show a plot of the generated distribution
         mainPanel(
           plotOutput("carte_obs"),
-          # leafletOutput("carte_lf"),
-          # imageOutput("photo_ois"),
-          # textOutput("lien_ois"),
-br(),
+          # leafletOutput("carte_lf"), # provisoire
+          br(), # ligne vide
 
           h3("Source des données"),
           h4("Ces données, collectées depuis avant 1900, sont le fruit du travail d’une grande diversité d’acteurs : associations naturalistes, services de l’État, bureaux d’études, fédérations, établissements de recherche, ainsi que des particuliers passionnés par la nature.
@@ -107,47 +113,37 @@ h4("  -  GBIF (internationale)"),
 h4("Cette application a été réalisée pour le Concours de Visualisation de Données 2025 de Data Grand Est"),
 br(),
 h5("Le code source en R Shiny peut être téléchargé à la  page :"),
-h5("https://github.com/thierryzorn/cartoiseaux.git"),
-# h5("https://e.pcloud.link/publink/show?code=kZ8kPIZGqFmaFMbEM7XDOxz9uH7u8s6b2ok"),
+# lien vers page web :
+a(href = "https://github.com/thierryzorn/cartoiseaux.git"
+  ,target = "_blank"
+  ,"Cliquer ici"),
 br(),
 h5("Auteur : Thierry ZORN, novembre 2025")
         ) # mainPanel
-
     ), # sidebarLayout
-
 )  # ui
 
-# Define server logic required to draw a histogram
+# Dans la partie "server", tous les calculs pour représenter les résultats qui seront affichés dans UI
+# (cartes, graphiques, tableaux)
 server <- function(input, output) {
 
+  # les reactivevalues sont des variables internes qui
+  # sont modifiées lorsqu'on modifie les "inputs"
   rv <- reactiveValues()
   rv$depchoisi <- NULL
 
+  # affichage du dessin de l'oiseau
   output$image <- renderImage({
       list(src = "www/zoiseaux.png", height = "100%",
-           align = "right")
+           align = "center")
     },
     deleteFile = FALSE
   )
 
-  # output$photo_ois <- renderImage({
-  #   nf_img_oiseau <- df_images %>%
-  #     # filter(code == "4319") %>%
-  #     filter(code == input$choix_esp) %>%
-  #     pull(nomfich)
-  #   message("longueur nf_img_oiseau : ",length(nf_img_oiseau))
-  #   # if(!file.exists(file.path("www",nf_img_oiseau))) {
-  #   if(length(nf_img_oiseau) == 0 |
-  #      !file.exists(file.path("www",nf_img_oiseau))) {
-  #     nf_img_oiseau <- "vide.jpg"
-  #   }
-  #   message(nf_img_oiseau[[1]])
-  #   list(src = file.path("www",nf_img_oiseau),
-  #        height = "400px", align = "center")
-  # },
-  # deleteFile = FALSE
-  # )
 
+  # les "observeEvent" détectent les changements des "input"
+  # et modifient les "reactivevalues" qui seront utilisées dans les "render".
+  # Ici, rv$depchoisi et rv$c_comdep
   observeEvent(input$choix_dep, {
     message("obs_ev dep")
     if(input$choix_dep == "99999") {
@@ -155,7 +151,6 @@ server <- function(input, output) {
       rv$c_comdep <- c_dep
     } else {
           tempo <- df_dep %>%
-      # filter(codedep == "67") %>%
       filter(codedep == input$choix_dep) %>%
       pull(nomdep)
           message("tempo dep = ", tempo)
@@ -165,13 +160,14 @@ server <- function(input, output) {
     } # else
   }) # observeEvent()
 
+  # observeEvent qui génère rv$espchoisie.
+  # Celui ci sera utilisé dans la carte
   observeEvent(input$choix_esp, {
     message("obs_ev esp")
     if(input$choix_esp == "99999") {
       rv$espchoisie  <- "Toutes espèces"
     } else {
       tempo <- df_especes %>%
-        # filter(codedep == "67") %>%
         filter(cdnom == input$choix_esp) %>%
         pull(nomvern)
       message("tempo esp = ", tempo)
@@ -181,56 +177,9 @@ server <- function(input, output) {
 
 
 
-  # rv$map <-  leaflet() %>% addTiles() %>%
-  #   setView(-93.65, 42.0285, zoom = 17)
-
-# carte leaflet ----
-  # output$carte_lf = renderLeaflet({
-  #
-  #   if (rv$espchoisie == "Toutes espèces") {
-  #     esp_chois_par_com <- oiseaux
-  #   } else {
-  #     esp_chois_par_com <- oiseaux %>%
-  #       filter(nomvern == rv$espchoisie)
-  #   }
-  #
-  #   if (rv$depchoisi != "Grand Est") {
-  #     esp_chois_par_com <- esp_chois_par_com %>%
-  #       filter(departement == rv$depchoisi)
-  #   }
-  #   # lim_com <- seq(1,input$nbcom)
-  #   esp_chois_3max_par_com <- esp_chois_par_com %>%
-  #     group_by(codedep,codeinsee, commune) %>%
-  #     summarise(n = n(), .groups = "drop") %>%
-  #     arrange(codedep,desc(n)) %>%
-  #     group_by(codedep) %>%
-  #     slice(seq(1,input$nbcom)) %>%
-  #     # slice(1:3) %>%
-  #     ungroup()
-  #
-  #   c_esp_par_com <- c_com %>%
-  #     right_join(esp_chois_3max_par_com %>%
-  #                  select(codeinsee, n), by = "codeinsee")
-  #
-  #   leaflet() %>%
-  #     addTiles() %>%
-  #     addScaleBar()  %>%
-  #     # Couche des departements en bleu
-  #     addPolygons(data = rv$c_comdep,
-  #                 color = "blue") %>%
-  #     addCircleMarkers(data = c_esp_par_com,
-  #                      fill = TRUE,
-  #                      fillColor ="darkblue",
-  #                      # fillColor =unname(couleurs_filtrees),
-  #                      fillOpacity = 0.8,
-  #                      color = "black",
-  #                      weight = 1,
-  #                      opacity = 0.8
-  #                      ,radius = ~n/1000
-  #                      ,label = ~commune
-  #     )
-  #   }) # renderLeaflet()
-
+  # Le renderPlot utilise les reactive alues (rv)
+  # et génère la carte (sous forme d'un ggplot,)
+  # puis le transmet à l'UI via un output$carte_obs
   output$carte_obs <- renderPlot({
     if (rv$espchoisie == "Toutes espèces") {
       esp_chois_par_com <- oiseaux
@@ -288,11 +237,57 @@ server <- function(input, output) {
       )
   })
 
-  # output$txt_provi <- renderText({
-  #   paste(input$choix_esp, "-",
-  #         rv$espchoisie, "-", rv$depchoisi, "-",
-  #         input$choix_dep)}
-  #   )
+  # Essai (non abouti, mais fonctionnel),
+  # de carte dynamique leaflet
+  # rv$map <-  leaflet() %>% addTiles() %>%
+  #   setView(-93.65, 42.0285, zoom = 17)
+
+  # carte leaflet ----
+  # output$carte_lf = renderLeaflet({
+  #
+  #   if (rv$espchoisie == "Toutes espèces") {
+  #     esp_chois_par_com <- oiseaux
+  #   } else {
+  #     esp_chois_par_com <- oiseaux %>%
+  #       filter(nomvern == rv$espchoisie)
+  #   }
+  #
+  #   if (rv$depchoisi != "Grand Est") {
+  #     esp_chois_par_com <- esp_chois_par_com %>%
+  #       filter(departement == rv$depchoisi)
+  #   }
+  #   # lim_com <- seq(1,input$nbcom)
+  #   esp_chois_3max_par_com <- esp_chois_par_com %>%
+  #     group_by(codedep,codeinsee, commune) %>%
+  #     summarise(n = n(), .groups = "drop") %>%
+  #     arrange(codedep,desc(n)) %>%
+  #     group_by(codedep) %>%
+  #     slice(seq(1,input$nbcom)) %>%
+  #     # slice(1:3) %>%
+  #     ungroup()
+  #
+  #   c_esp_par_com <- c_com %>%
+  #     right_join(esp_chois_3max_par_com %>%
+  #                  select(codeinsee, n), by = "codeinsee")
+  #
+  #   leaflet() %>%
+  #     addTiles() %>%
+  #     addScaleBar()  %>%
+  #     # Couche des departements en bleu
+  #     addPolygons(data = rv$c_comdep,
+  #                 color = "blue") %>%
+  #     addCircleMarkers(data = c_esp_par_com,
+  #                      fill = TRUE,
+  #                      fillColor ="darkblue",
+  #                      # fillColor =unname(couleurs_filtrees),
+  #                      fillOpacity = 0.8,
+  #                      color = "black",
+  #                      weight = 1,
+  #                      opacity = 0.8
+  #                      ,radius = ~n/1000
+  #                      ,label = ~commune
+  #     )
+  #   }) # renderLeaflet()
 }
 
 # Run the application
