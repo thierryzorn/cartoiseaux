@@ -49,8 +49,6 @@ df_especes <- oiseaux %>%
 l_especes <- c(99999, df_especes$cdnom)
 names(l_especes) <- c("Toutes espèces",
                       df_especes$nomvern)
-# localisation du fichier image
-nfimg <- 'www/zoiseaux.png'
 
 
 # Le UI met en place la constitution de l'interface pour l'utilisateur : localisation des "inputs" et des éléments à afficher (les outputs)
@@ -90,9 +88,11 @@ ui <- fluidPage(
                       value = 3),
       br(),
       br(),
-      # tags$img(src=here("www/zoiseaux.png"), width="150px",style="display: block; margin-left: auto; margin-right: auto;"),
-      # visualisation du dessin
-          imageOutput("image") ,
+      #  fonctionne, et le PNG se trouve dans www.
+      #  Inutile de le préciser :
+      tags$img(src="zoiseaux.png", width="180px",style="display: block; margin-left: auto; margin-right: auto;"),
+      # visualisation du dessin, méthode 2 :
+          # imageOutput("image") ,
           h5("Merci à Augustin pour sa vision de l'ornithologue du Grand Est"),
 
         ),  #sidebarPanel
@@ -101,7 +101,6 @@ ui <- fluidPage(
           plotOutput("carte_obs"),
           # leafletOutput("carte_lf"), # provisoire
           br(), # ligne vide
-
           h3("Source des données"),
           h4("Ces données, collectées depuis avant 1900, sont le fruit du travail d’une grande diversité d’acteurs : associations naturalistes, services de l’État, bureaux d’études, fédérations, établissements de recherche, ainsi que des particuliers passionnés par la nature.
 
@@ -132,13 +131,13 @@ server <- function(input, output) {
   rv <- reactiveValues()
   rv$depchoisi <- NULL
 
-  # affichage du dessin de l'oiseau
-  output$image <- renderImage({
-      list(src = "www/zoiseaux.png", height = "100%",
-           align = "center")
-    },
-    deleteFile = FALSE
-  )
+  # affichage du dessin de l'oiseau (méthode lourde mais fonctionnelle)
+  # output$image <- renderImage({
+  #     list(src = "www/zoiseaux.png", height = "100%",
+  #          align = "center")
+  #   },
+  #   deleteFile = FALSE
+  # )
 
 
   # les "observeEvent" détectent les changements des "input"
@@ -192,8 +191,8 @@ server <- function(input, output) {
       esp_chois_par_com <- esp_chois_par_com %>%
         filter(departement == rv$depchoisi)
     }
-    # lim_com <- seq(1,input$nbcom)
-    esp_chois_3max_par_com <- esp_chois_par_com %>%
+    # observations à afficher dans la carte, en fonction des selectInput
+    esp_chois_max_par_com <- esp_chois_par_com %>%
       group_by(codedep,codeinsee, commune) %>%
       summarise(n = n(), .groups = "drop") %>%
       arrange(codedep,desc(n)) %>%
@@ -202,13 +201,17 @@ server <- function(input, output) {
       # slice(1:3) %>%
       ungroup()
 
+    # filtre selon le territoire avec right_join
     c_esp_par_com <- c_com %>%
-      right_join(esp_chois_3max_par_com %>%
+      right_join(esp_chois_max_par_com %>%
                    select(codeinsee, n), by = "codeinsee")
 
     # carte ggplot ----
-    g1 <- ggplot(rv$c_comdep) + geom_sf(fill="lightyellow",
-                                        colour="purple") +
+    g1 <- ggplot(rv$c_comdep) +
+      # affichage des contours du territoire choisi
+      geom_sf(fill="lightyellow",
+              colour="purple") +
+      # ajout des observations filtrées
       geom_sf(data = c_esp_par_com, aes(size = n)) +
       theme_void() +
       labs(title = if_else(input$nbcom == 1,
@@ -218,6 +221,7 @@ server <- function(input, output) {
                            ),
            subtitle = paste("où l'on observe le plus de",
                             rv$espchoisie),
+           # titre de la légende :
            size = "Nb d'obs")
 
     g1 +
@@ -257,7 +261,7 @@ server <- function(input, output) {
   #       filter(departement == rv$depchoisi)
   #   }
   #   # lim_com <- seq(1,input$nbcom)
-  #   esp_chois_3max_par_com <- esp_chois_par_com %>%
+  #   esp_chois_max_par_com <- esp_chois_par_com %>%
   #     group_by(codedep,codeinsee, commune) %>%
   #     summarise(n = n(), .groups = "drop") %>%
   #     arrange(codedep,desc(n)) %>%
@@ -267,7 +271,7 @@ server <- function(input, output) {
   #     ungroup()
   #
   #   c_esp_par_com <- c_com %>%
-  #     right_join(esp_chois_3max_par_com %>%
+  #     right_join(esp_chois_max_par_com %>%
   #                  select(codeinsee, n), by = "codeinsee")
   #
   #   leaflet() %>%
